@@ -6,6 +6,7 @@ import '../models/habit.dart';
 import '../models/habit_log.dart';
 import '../models/task.dart';
 import '../models/daily_note.dart';
+import 'backup_parser.dart';
 import '../utils/date_utils.dart' as du;
 
 class DatabaseService {
@@ -32,17 +33,18 @@ class DatabaseService {
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      await db.execute(
-        'ALTER TABLE habits ADD COLUMN fecha_creacion TEXT',
-      );
+      await db.execute('ALTER TABLE habits ADD COLUMN fecha_creacion TEXT');
     }
     if (oldVersion < 3) {
       await db.execute(
-          'ALTER TABLE habits ADD COLUMN orden INTEGER NOT NULL DEFAULT 0');
+        'ALTER TABLE habits ADD COLUMN orden INTEGER NOT NULL DEFAULT 0',
+      );
       await db.execute(
-          'ALTER TABLE tasks ADD COLUMN orden INTEGER NOT NULL DEFAULT 0');
+        'ALTER TABLE tasks ADD COLUMN orden INTEGER NOT NULL DEFAULT 0',
+      );
       await db.execute(
-          'ALTER TABLE tasks ADD COLUMN prioridad INTEGER NOT NULL DEFAULT 0');
+        'ALTER TABLE tasks ADD COLUMN prioridad INTEGER NOT NULL DEFAULT 0',
+      );
       // Inicializar orden = id para preservar el orden existente
       await db.execute('UPDATE habits SET orden = id');
       await db.execute('UPDATE tasks SET orden = id');
@@ -61,10 +63,12 @@ class DatabaseService {
       // Las tareas existentes quedan como NO persistentes para no inundar el
       // día de hoy con pendientes antiguas.
       await db.execute(
-          'ALTER TABLE tasks ADD COLUMN persistente INTEGER NOT NULL DEFAULT 0');
+        'ALTER TABLE tasks ADD COLUMN persistente INTEGER NOT NULL DEFAULT 0',
+      );
       await db.execute('ALTER TABLE tasks ADD COLUMN fecha_completada TEXT');
       await db.execute(
-          'UPDATE tasks SET fecha_completada = fecha WHERE completada = 1');
+        'UPDATE tasks SET fecha_completada = fecha WHERE completada = 1',
+      );
     }
   }
 
@@ -139,11 +143,10 @@ class DatabaseService {
 
   Future<void> setPref(String key, String value) async {
     final d = await db;
-    await d.insert(
-      'prefs',
-      {'key': key, 'value': value},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await d.insert('prefs', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   // ─── Habits ──────────────────────────────────────────────────────────────
@@ -162,10 +165,23 @@ class DatabaseService {
     final d = await db;
     final batch = d.batch();
     for (var i = 0; i < habits.length; i++) {
-      batch.update('habits', {'orden': i},
-          where: 'id = ?', whereArgs: [habits[i].id]);
+      batch.update(
+        'habits',
+        {'orden': i},
+        where: 'id = ?',
+        whereArgs: [habits[i].id],
+      );
     }
     await batch.commit(noResult: true);
+  }
+
+  /// Siguiente posición libre: los elementos nuevos van al final.
+  Future<int> nextOrden(String table) async {
+    final d = await db;
+    final rows = await d.rawQuery(
+      'SELECT COALESCE(MAX(orden), -1) + 1 AS n FROM $table',
+    );
+    return rows.first['n'] as int;
   }
 
   Future<int> insertHabit(Habit h) async {
@@ -207,8 +223,10 @@ class DatabaseService {
     );
   }
 
-  Future<List<HabitLog>> getLogsForHabit(int habitId,
-      {int? ultimosDias}) async {
+  Future<List<HabitLog>> getLogsForHabit(
+    int habitId, {
+    int? ultimosDias,
+  }) async {
     final d = await db;
     String? where = 'habit_id = ?';
     List<dynamic> args = [habitId];
@@ -237,7 +255,8 @@ class DatabaseService {
     if (habitIds.isEmpty) return {};
     final d = await db;
     final desde = du.dateKey(
-        DateTime.now().subtract(Duration(days: ultimosDias)));
+      DateTime.now().subtract(Duration(days: ultimosDias)),
+    );
     final placeholders = List.filled(habitIds.length, '?').join(',');
     final rows = await d.rawQuery(
       'SELECT * FROM habit_logs '
@@ -245,9 +264,7 @@ class DatabaseService {
       'ORDER BY fecha DESC',
       [...habitIds, desde],
     );
-    final result = <int, List<HabitLog>>{
-      for (final id in habitIds) id: [],
-    };
+    final result = <int, List<HabitLog>>{for (final id in habitIds) id: []};
     for (final row in rows) {
       final log = HabitLog.fromMap(row);
       result[log.habitId]!.add(log);
@@ -265,7 +282,8 @@ class DatabaseService {
     final key = du.dateKey(fecha);
     final rows = await d.query(
       'tasks',
-      where: 'fecha = ? OR (persistente = 1 AND fecha < ? AND '
+      where:
+          'fecha = ? OR (persistente = 1 AND fecha < ? AND '
           '(completada = 0 OR fecha_completada IS NULL OR fecha_completada >= ?))',
       whereArgs: [key, key, key],
       orderBy: 'orden ASC, id ASC',
@@ -281,7 +299,8 @@ class DatabaseService {
     final hoy = du.dateKey(DateTime.now());
     final rows = await d.query(
       'tasks',
-      where: '(fecha >= ? OR persistente = 1) AND hora_h IS NOT NULL '
+      where:
+          '(fecha >= ? OR persistente = 1) AND hora_h IS NOT NULL '
           'AND completada = 0',
       whereArgs: [hoy],
     );
@@ -292,8 +311,12 @@ class DatabaseService {
     final d = await db;
     final batch = d.batch();
     for (var i = 0; i < tasks.length; i++) {
-      batch.update('tasks', {'orden': i},
-          where: 'id = ?', whereArgs: [tasks[i].id]);
+      batch.update(
+        'tasks',
+        {'orden': i},
+        where: 'id = ?',
+        whereArgs: [tasks[i].id],
+      );
     }
     await batch.commit(noResult: true);
   }
@@ -332,6 +355,51 @@ class DatabaseService {
       note.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+  }
+
+  Future<void> deleteNote(DateTime fecha) async {
+    final d = await db;
+    await d.delete(
+      'daily_notes',
+      where: 'fecha = ?',
+      whereArgs: [du.dateKey(fecha)],
+    );
+  }
+
+  // ─── Import ──────────────────────────────────────────────────────────────
+
+  /// Reemplaza todos los datos por los del respaldo. Es atómico: si cualquier
+  /// inserción falla (p. ej. ids duplicados) no se pierde nada.
+  Future<void> importAll(BackupData data) async {
+    final d = await db;
+    await d.transaction((txn) async {
+      for (final table in ['habit_logs', 'habits', 'tasks', 'daily_notes']) {
+        await txn.delete(table);
+      }
+      for (final r in data.habits) {
+        await txn.insert('habits', r);
+      }
+      for (final r in data.logs) {
+        await txn.insert('habit_logs', r);
+      }
+      for (final r in data.tasks) {
+        await txn.insert('tasks', r);
+      }
+      for (final r in data.notes) {
+        await txn.insert('daily_notes', r);
+      }
+      await txn.insert('prefs', {
+        'key': 'onboarding_done',
+        'value': '1',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    });
+  }
+
+  /// Cierra la conexión para que cada prueba parta de una base limpia.
+  @visibleForTesting
+  Future<void> close() async {
+    await _db?.close();
+    _db = null;
   }
 
   // ─── Export ──────────────────────────────────────────────────────────────
@@ -413,11 +481,10 @@ class DatabaseService {
           await txn.insert('habits', h.toMap());
         }
       }
-      await txn.insert(
-        'prefs',
-        {'key': 'onboarding_done', 'value': '1'},
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await txn.insert('prefs', {
+        'key': 'onboarding_done',
+        'value': '1',
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 }

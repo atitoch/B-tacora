@@ -32,7 +32,9 @@ class HabitTile extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Eliminar hábito'),
-        content: Text('¿Eliminar "${habit.nombre}"? Se borrarán también sus registros.'),
+        content: Text(
+          '¿Eliminar "${habit.nombre}"? Se borrarán también sus registros.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -61,37 +63,30 @@ class HabitTile extends StatelessWidget {
     final racha = provider.rachaActual(habit);
     final fallos = provider.rachaFallos(habit);
     final theme = Theme.of(context);
+    final futuro = provider.isFuture;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: completado
-              ? theme.colorScheme.primary.withValues(alpha: 0.3)
-              : theme.colorScheme.outline.withValues(alpha: 0.15),
-        ),
-      ),
       color: completado
-          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.3)
+          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.55)
           : null,
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        contentPadding: const EdgeInsets.only(left: 8, right: 4),
+        // Toda la tarjeta marca el hábito, no solo la casilla.
+        onTap: futuro ? null : () => provider.toggleHabit(habit, !completado),
         leading: Checkbox(
           value: completado,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          onChanged: (v) => provider.toggleHabit(habit, v ?? false),
+          onChanged: futuro
+              ? null
+              : (v) => provider.toggleHabit(habit, v ?? false),
         ),
         title: Text(
           habit.nombre,
           style: TextStyle(
-            fontWeight: FontWeight.w500,
-            decoration: completado ? TextDecoration.lineThrough : null,
-            color: completado
-                ? theme.colorScheme.onSurface.withValues(alpha: 0.5)
-                : null,
+            fontWeight: FontWeight.w600,
+            color: completado ? theme.colorScheme.onPrimaryContainer : null,
           ),
         ),
         subtitle: _buildSubtitle(context, theme, fallos),
@@ -104,14 +99,14 @@ class HabitTile extends StatelessWidget {
               child: Icon(
                 Icons.drag_handle,
                 size: 20,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                color: theme.colorScheme.outline,
               ),
             ),
             PopupMenuButton<String>(
               icon: Icon(
                 Icons.more_vert,
                 size: 18,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                color: theme.colorScheme.onSurfaceVariant,
               ),
               onSelected: (v) {
                 if (v == 'edit') _showEditDialog(context);
@@ -150,7 +145,7 @@ class HabitTile extends StatelessWidget {
         'Llevas $fallos días sin esto',
         style: TextStyle(
           fontSize: 12,
-          color: Colors.orange[700],
+          color: theme.colorScheme.tertiary,
           fontWeight: FontWeight.w500,
         ),
       );
@@ -162,7 +157,7 @@ class HabitTile extends StatelessWidget {
         horaStr,
         style: TextStyle(
           fontSize: 12,
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       );
     }

@@ -61,7 +61,8 @@ class NotificationService {
     // Android 13+ requiere solicitud explícita en runtime (POST_NOTIFICATIONS).
     await _plugin
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.requestNotificationsPermission();
 
     _initialized = true;
@@ -125,7 +126,8 @@ class NotificationService {
     _lastScheduleKey.remove(habitId);
     try {
       await Future.wait([
-        for (int dia = 1; dia <= 7; dia++) _plugin.cancel(_notifId(habitId, dia)),
+        for (int dia = 1; dia <= 7; dia++)
+          _plugin.cancel(_notifId(habitId, dia)),
       ]);
     } catch (_) {}
   }
@@ -175,7 +177,10 @@ class NotificationService {
   /// el día anterior a las 23:55); matchDateTimeComponents usa ese instante para
   /// la recurrencia semanal, por lo que la anticipación se mantiene cada semana.
   tz.TZDateTime _nextWeekday(
-      tz.TZDateTime from, int targetWeekday, TimeOfDay hora) {
+    tz.TZDateTime from,
+    int targetWeekday,
+    TimeOfDay hora,
+  ) {
     // Evento (hora objetivo) en el próximo día de la semana correcto.
     var evento = tz.TZDateTime(
       tz.local,
@@ -238,8 +243,14 @@ class NotificationService {
       // Persistente: se recuerda cada día a la misma hora hasta completarse.
       // Avanzar al primer instante futuro a partir de su fecha original.
       while (scheduled.isBefore(limite)) {
-        scheduled = tz.TZDateTime(tz.local, scheduled.year, scheduled.month,
-            scheduled.day + 1, scheduled.hour, scheduled.minute);
+        scheduled = tz.TZDateTime(
+          tz.local,
+          scheduled.year,
+          scheduled.month,
+          scheduled.day + 1,
+          scheduled.hour,
+          scheduled.minute,
+        );
       }
     } else if (scheduled.isBefore(limite)) {
       // Notificación de una sola vez: si ya pasó, no programar.
@@ -267,8 +278,13 @@ class NotificationService {
           UILocalNotificationDateInterpretation.absoluteTime,
       // Persistente → se repite diario (se cancela al completarla);
       // si no, sin matchDateTimeComponents → notificación única.
+      // Una persistente futura no puede repetir por hora: sonaría antes de su
+      // día. Se programa una vez y al abrir la app ese día pasa a ser diaria.
       matchDateTimeComponents:
-          task.persistente ? DateTimeComponents.time : null,
+          task.persistente &&
+              !task.fecha.isAfter(DateTime(now.year, now.month, now.day))
+          ? DateTimeComponents.time
+          : null,
     );
   }
 

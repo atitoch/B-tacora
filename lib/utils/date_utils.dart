@@ -7,3 +7,7 @@ String dateKey(DateTime d) =>
 
 bool isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+/// Suma días de calendario. Sumar `Duration` se desfasa con el horario de verano.
+DateTime addDays(DateTime d, int days) =>
+    DateTime(d.year, d.month, d.day + days);

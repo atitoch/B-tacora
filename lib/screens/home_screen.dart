@@ -1,15 +1,16 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart' show Share, XFile;
 import '../providers/app_provider.dart';
 import '../utils/date_utils.dart' as du;
-import 'habits_screen.dart';
-import 'tasks_screen.dart';
-import 'history_screen.dart';
+import '../widgets/backup_actions.dart';
 import '../widgets/habit_form_dialog.dart';
+import '../widgets/note_sheet.dart';
+import '../widgets/week_strip.dart';
+import 'habits_screen.dart';
+import 'history_screen.dart';
+import 'legal_screen.dart';
+import 'tasks_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -25,115 +26,29 @@ class _HomeScreenState extends State<HomeScreen> {
     NavigationDestination(icon: Icon(Icons.repeat), label: 'Hábitos'),
     NavigationDestination(icon: Icon(Icons.checklist), label: 'Tareas'),
     NavigationDestination(
-        icon: Icon(Icons.calendar_view_week_outlined), label: 'Historial'),
+      icon: Icon(Icons.calendar_view_week_outlined),
+      label: 'Historial',
+    ),
   ];
 
-  final _screens = const [
-    HabitsScreen(),
-    TasksScreen(),
-    HistoryScreen(),
-  ];
+  final _screens = const [HabitsScreen(), TasksScreen(), HistoryScreen()];
 
   Future<void> _pickDate(BuildContext context) async {
     final provider = context.read<AppProvider>();
-    final now = DateTime.now();
-    final minDate = now.subtract(Duration(days: 365));
+    final first = du.addDays(provider.today, -365);
+    final last = du.addDays(provider.today, 365);
+    var initial = provider.selectedDate;
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
+    FocusManager.instance.primaryFocus?.unfocus();
     final picked = await showDatePicker(
       context: context,
-      initialDate: provider.selectedDate,
-      firstDate: minDate,
-      lastDate: now,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
     );
     if (picked != null && context.mounted) {
       await provider.selectDate(picked);
-    }
-  }
-
-  Future<void> _showNoteDialog(BuildContext context) async {
-    final provider = context.read<AppProvider>();
-    final existing = provider.dailyNote;
-    final textCtrl = TextEditingController(text: existing?.texto ?? '');
-    int? energia = existing?.nivelEnergia;
-
-    try {
-      await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => Padding(
-          padding: EdgeInsets.fromLTRB(
-              24, 24, 24, 24 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Nota del día',
-                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: textCtrl,
-                maxLines: 4,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: '¿Cómo fue el día? ¿Qué bloqueó? ¿Qué funcionó?',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text('Energía', style: Theme.of(ctx).textTheme.labelMedium),
-              const SizedBox(height: 8),
-              Row(
-                children: List.generate(
-                    5,
-                    (i) => GestureDetector(
-                          onTap: () => setModal(() => energia = i + 1),
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: CircleAvatar(
-                              radius: 18,
-                              backgroundColor: energia == i + 1
-                                  ? Theme.of(ctx).colorScheme.primary
-                                  : Theme.of(ctx)
-                                      .colorScheme
-                                      .surfaceContainerHighest,
-                              child: Text(
-                                '${i + 1}',
-                                style: TextStyle(
-                                  color: energia == i + 1
-                                      ? Theme.of(ctx).colorScheme.onPrimary
-                                      : null,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        )),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () async {
-                    final texto = textCtrl.text.trim();
-                    if (texto.isNotEmpty) {
-                      await provider.saveDailyNote(texto, energia);
-                    }
-                    if (ctx.mounted) Navigator.of(ctx).pop();
-                  },
-                  child: const Text('Guardar'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    } finally {
-      textCtrl.dispose();
     }
   }
 
@@ -142,9 +57,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final result = await showModalBottomSheet<dynamic>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      useSafeArea: true,
+      enableDrag: false,
       builder: (_) => const HabitFormDialog(),
     );
     if (result != null && context.mounted) {
@@ -160,31 +74,35 @@ class _HomeScreenState extends State<HomeScreen> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      useSafeArea: true,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setModal) {
             final seleccion = provider.anticipacionMinutos;
             final theme = Theme.of(ctx);
-            return Padding(
+            return SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
-                  24, 24, 24, 24 + MediaQuery.of(ctx).viewInsets.bottom),
+                24,
+                24,
+                24,
+                24 + MediaQuery.of(ctx).viewInsets.bottom,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Notificaciones',
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    'Notificaciones',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     'Anticipación: ¿cuántos minutos antes de la hora del '
                     'hábito o tarea quieres el aviso?',
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      color:
-                          theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -198,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         selected: selected,
                         onSelected: (_) async {
                           await provider.setAnticipacionMinutos(min);
-                          setModal(() {});
+                          if (ctx.mounted) setModal(() {});
                         },
                       );
                     }).toList(),
@@ -220,75 +138,79 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// Escribe el JSON a un archivo temporal y abre el share sheet del SO.
-  Future<void> _exportData(BuildContext context) async {
-    final provider = context.read<AppProvider>();
-    // Capturar navigator y messenger antes de cualquier await para evitar
-    // usar context después de que el widget pueda haberse desmontado.
-    final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-
-    try {
-      final json = await provider.exportJson();
-      final dir = await getTemporaryDirectory();
-      final fecha = du.dateKey(DateTime.now());
-      final file = File('${dir.path}/btacora_backup_$fecha.json');
-      await file.writeAsString(json, flush: true);
-      navigator.pop(); // cerrar spinner — siempre se ejecuta, mounted o no
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'application/json')],
-        subject: 'B-tácora backup $fecha',
-      );
-    } catch (e) {
-      navigator.pop(); // cerrar spinner
-      messenger.showSnackBar(SnackBar(content: Text('Error al exportar: $e')));
+  void _onMenu(BuildContext context, String v) {
+    switch (v) {
+      case 'notif':
+        _showNotifSettings(context);
+      case 'export':
+        exportBackup(context);
+      case 'import':
+        importBackup(context);
+      case 'privacy':
+        LegalScreen.open(context, const LegalScreen.privacidad());
+      case 'terms':
+        LegalScreen.open(context, const LegalScreen.terminos());
     }
   }
+
+  static PopupMenuItem<String> _item(
+    String value,
+    IconData icon,
+    String text,
+  ) => PopupMenuItem(
+    value: value,
+    child: ListTile(
+      leading: Icon(icon),
+      title: Text(text),
+      contentPadding: EdgeInsets.zero,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
-    final fecha = DateFormat('EEE d MMM', 'es').format(provider.selectedDate);
-    final esHoy = du.isSameDay(provider.selectedDate, DateTime.now());
+    final selected = provider.selectedDate;
+    final esHoy = du.isSameDay(selected, provider.today);
+    final fecha = DateFormat(
+      selected.year == provider.today.year
+          ? "EEEE d 'de' MMMM"
+          : "d 'de' MMMM y",
+      'es',
+    ).format(selected);
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: GestureDetector(
+        title: InkWell(
           onTap: () => _pickDate(context),
+          borderRadius: BorderRadius.circular(8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'B-tácora',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+              Text(
+                esHoy ? 'Hoy' : 'B-tácora',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 22,
+                ),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    esHoy ? 'Hoy, $fecha' : fecha,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.6),
+                  Flexible(
+                    child: Text(
+                      fecha,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 4),
                   Icon(
                     Icons.expand_more,
-                    size: 14,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.4),
+                    size: 16,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ],
               ),
@@ -300,52 +222,54 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               icon: const Icon(Icons.today),
               tooltip: 'Ir a hoy',
-              onPressed: () =>
-                  context.read<AppProvider>().selectDate(DateTime.now()),
+              onPressed: () => provider.selectDate(provider.today),
             ),
-          if (_tab == 0)
+          if (!provider.isFuture)
             IconButton(
-              icon: const Icon(Icons.edit_note),
+              icon: Icon(
+                provider.dailyNote == null
+                    ? Icons.edit_note
+                    : Icons.sticky_note_2,
+              ),
               tooltip: 'Nota del día',
-              onPressed: () => _showNoteDialog(context),
+              onPressed: () => showNoteSheet(context),
             ),
-          PopupMenuButton(
+          PopupMenuButton<String>(
             itemBuilder: (ctx) => [
-              const PopupMenuItem(
-                value: 'notif',
-                child: ListTile(
-                  leading: Icon(Icons.notifications_outlined),
-                  title: Text('Notificaciones'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'export',
-                child: ListTile(
-                  leading: Icon(Icons.ios_share_outlined),
-                  title: Text('Exportar datos'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
+              _item('notif', Icons.notifications_outlined, 'Notificaciones'),
+              _item('export', Icons.ios_share_outlined, 'Exportar datos'),
+              _item('import', Icons.file_download_outlined, 'Importar datos'),
+              const PopupMenuDivider(),
+              _item('privacy', Icons.privacy_tip_outlined, 'Privacidad'),
+              _item('terms', Icons.description_outlined, 'Términos'),
             ],
-            onSelected: (v) {
-              if (v == 'export') _exportData(context);
-              if (v == 'notif') _showNotifSettings(context);
-            },
+            onSelected: (v) => _onMenu(context, v),
           ),
         ],
       ),
-      body: _screens[_tab],
+      body: Column(
+        children: [
+          const WeekStrip(),
+          // IndexedStack conserva la tarea a medio escribir al cambiar de tab.
+          Expanded(
+            child: IndexedStack(index: _tab, children: _screens),
+          ),
+        ],
+      ),
       floatingActionButton: _tab == 0
-          ? FloatingActionButton(
+          ? FloatingActionButton.extended(
               onPressed: () => _showAddHabitDialog(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Hábito'),
               tooltip: 'Nuevo hábito',
-              child: const Icon(Icons.add),
             )
           : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() => _tab = i);
+        },
         destinations: _tabs,
       ),
     );

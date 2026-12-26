@@ -3,12 +3,23 @@ import '../models/habit.dart';
 import '../models/habit_log.dart';
 import '../models/task.dart' show Task, Prioridad;
 import '../models/daily_note.dart';
+import '../services/backup_parser.dart';
 import '../services/database_service.dart';
 import '../services/notification_service.dart';
 import '../services/streak_calculator.dart';
 import '../utils/date_utils.dart' as du;
 
 class AppProvider extends ChangeNotifier {
+  AppProvider({DateTime Function()? clock}) : _clock = clock ?? DateTime.now {
+    _today = _midnight(_clock());
+    _selectedDate = _today;
+  }
+
+  final DateTime Function() _clock;
+
+  // "Hoy" la última vez que se miró el reloj.
+  late DateTime _today;
+
   final _db = DatabaseService();
   final _notif = NotificationService();
 
@@ -20,7 +31,7 @@ class AppProvider extends ChangeNotifier {
   int _anticipacionMinutos = 0;
 
   // Normalizado a medianoche para evitar desfases de hora/DST en comparaciones.
-  DateTime _selectedDate = _midnight(DateTime.now());
+  late DateTime _selectedDate;
 
   // Logs históricos: habitId → lista (últimos 365 días, alineado con StreakCalculator.maxDaysBack)
   final Map<int, List<HabitLog>> _logsHistorico = {};
@@ -35,9 +46,19 @@ class AppProvider extends ChangeNotifier {
   DailyNote? get dailyNote => _dailyNote;
   DateTime get selectedDate => _selectedDate;
   int get anticipacionMinutos => _anticipacionMinutos;
+  DateTime get today => _today;
 
-  List<Habit> get habitsDeLaFecha =>
-      _habits.where((h) => h.tocaHoy(_selectedDate)).toList();
+  /// Los días futuros sirven para planear: no se pueden marcar como cumplidos.
+  bool get isFuture => _selectedDate.isAfter(_today);
+
+  List<Habit> get habitsDeLaFecha => _habits
+      .where(
+        (h) =>
+            h.tocaHoy(_selectedDate) &&
+            (h.fechaCreacion == null ||
+                !_selectedDate.isBefore(_midnight(h.fechaCreacion!))),
+      )
+      .toList();
 
   HabitLog? logDeHoy(int habitId) {
     final key = du.dateKey(_selectedDate);
@@ -48,22 +69,52 @@ class AppProvider extends ChangeNotifier {
 
   int rachaActual(Habit habit) {
     return StreakCalculator.rachaActual(
-        habit, _logsHistorico[habit.id] ?? [], _selectedDate);
+      habit,
+      _logsHistorico[habit.id] ?? [],
+      _selectedDate,
+    );
   }
 
   int rachaFallos(Habit habit) {
     return StreakCalculator.rachaFallos(
-        habit, _logsHistorico[habit.id] ?? [], _selectedDate);
+      habit,
+      _logsHistorico[habit.id] ?? [],
+      _selectedDate,
+    );
   }
 
   List<bool?> historial14(Habit habit) {
     return StreakCalculator.historial(
-        habit, _logsHistorico[habit.id] ?? [], 14, _selectedDate);
+      habit,
+      _logsHistorico[habit.id] ?? [],
+      14,
+      _selectedDate,
+    );
   }
 
-  List<DiaHistorial> historialDetalle14(Habit habit) {
+  List<DiaHistorial> historialDetalle14(Habit habit, DateTime hasta) {
     return StreakCalculator.historialDetalle(
-        habit, _logsHistorico[habit.id] ?? [], 14, _selectedDate);
+      habit,
+      _logsHistorico[habit.id] ?? [],
+      14,
+      hasta,
+    );
+  }
+
+  /// Fallos vistos desde hoy (no desde el día que se esté consultando).
+  int _fallosHoy(Habit h) =>
+      StreakCalculator.rachaFallos(h, _logsHistorico[h.id] ?? [], _today);
+
+  Future<void> _rescheduleHabitNotifications() async {
+    try {
+      await Future.wait([
+        for (final h in _habits)
+          _notif.scheduleHabitNotification(
+            habit: h,
+            fallosConsecutivos: _fallosHoy(h),
+          ),
+      ]);
+    } catch (_) {}
   }
 
   Future<void> initialize() async {
@@ -80,15 +131,7 @@ class AppProvider extends ChangeNotifier {
 
     await _loadHabits();
     await _loadTasksAndNote();
-    try {
-      await Future.wait([
-        for (final h in _habits)
-          _notif.scheduleHabitNotification(
-            habit: h,
-            fallosConsecutivos: rachaFallos(h),
-          ),
-      ]);
-    } catch (_) {}
+    await _rescheduleHabitNotifications();
     await _rescheduleTaskNotifications();
   }
 
@@ -98,8 +141,9 @@ class AppProvider extends ChangeNotifier {
   Future<void> _rescheduleTaskNotifications() async {
     try {
       final upcoming = await _db.getUpcomingTasksWithTime();
-      await Future.wait(
-          [for (final t in upcoming) _notif.scheduleTaskNotification(t)]);
+      await Future.wait([
+        for (final t in upcoming) _notif.scheduleTaskNotification(t),
+      ]);
     } catch (_) {}
   }
 
@@ -110,27 +154,34 @@ class AppProvider extends ChangeNotifier {
     _anticipacionMinutos = v;
     _notif.anticipacionMinutos = v;
     await _db.setPref('notif_anticipacion_min', '$v');
-    try {
-      await Future.wait([
-        for (final h in _habits)
-          _notif.scheduleHabitNotification(
-            habit: h,
-            fallosConsecutivos: rachaFallos(h),
-          ),
-      ]);
-    } catch (_) {}
+    await _rescheduleHabitNotifications();
     await _rescheduleTaskNotifications();
     notifyListeners();
   }
 
   /// Refresca la fecha de referencia cuando la app vuelve a foreground.
   /// Evita que la app muestre "ayer" si estuvo abierta de noche.
+  ///
+  /// Solo avanza si el usuario estaba viendo "hoy": una fecha elegida a
+  /// propósito se conserva al salir y volver a la app.
   Future<void> refreshDate() async {
-    final today = _midnight(DateTime.now());
-    if (!du.isSameDay(_selectedDate, today)) {
-      _selectedDate = today;
-      await _loadTasksAndNote();
-    }
+    final now = _midnight(_clock());
+    if (du.isSameDay(_today, now)) return;
+    final followToday = du.isSameDay(_selectedDate, _today);
+    _today = now;
+    if (followToday) _selectedDate = now;
+    await _loadTasksAndNote();
+  }
+
+  /// Reemplaza todos los datos por los de un respaldo ya validado.
+  Future<void> importBackup(BackupData data) async {
+    await _db.importAll(data);
+    await _notif.cancelAll();
+    _selectedDate = _today;
+    await _loadHabits();
+    await _loadTasksAndNote();
+    await _rescheduleHabitNotifications();
+    await _rescheduleTaskNotifications();
   }
 
   Future<void> _loadHabits() async {
@@ -140,7 +191,9 @@ class AppProvider extends ChangeNotifier {
     if (_habits.isNotEmpty) {
       final ids = _habits.map((h) => h.id!).toList();
       final batch = await _db.getLogsForAllHabits(
-          ids, ultimosDias: StreakCalculator.maxDaysBack);
+        ids,
+        ultimosDias: StreakCalculator.maxDaysBack,
+      );
       _logsHistorico.addAll(batch);
     }
 
@@ -155,6 +208,7 @@ class AppProvider extends ChangeNotifier {
 
   Future<void> toggleHabit(Habit habit, bool completado) async {
     final id = habit.id!;
+    if (isFuture) return;
     // Guard contra doble-tap concurrente sobre el mismo hábito.
     if (_toggling.contains(id)) return;
     _toggling.add(id);
@@ -181,11 +235,7 @@ class AppProvider extends ChangeNotifier {
         list.insert(0, log);
       }
 
-      final fallos = StreakCalculator.rachaFallos(
-        habit,
-        _logsHistorico[id] ?? [],
-        _selectedDate,
-      );
+      final fallos = _fallosHoy(habit);
       try {
         await _notif.scheduleHabitNotification(
           habit: habit,
@@ -200,10 +250,10 @@ class AppProvider extends ChangeNotifier {
   }
 
   Future<void> addHabit(Habit habit) async {
-    final today = _midnight(DateTime.now());
-    final habitConFecha = habit.fechaCreacion == null
-        ? habit.copyWith(fechaCreacion: today) // normalizado a medianoche
-        : habit;
+    final habitConFecha = habit.copyWith(
+      fechaCreacion: habit.fechaCreacion ?? _today,
+      orden: await _db.nextOrden('habits'),
+    );
     final id = await _db.insertHabit(habitConFecha);
     final h = habitConFecha.copyWith(id: id);
     _habits.add(h);
@@ -218,10 +268,12 @@ class AppProvider extends ChangeNotifier {
     await _db.updateHabit(habit);
     final idx = _habits.indexWhere((h) => h.id == habit.id);
     if (idx != -1) _habits[idx] = habit;
-    final fallos = rachaFallos(habit);
+    final fallos = _fallosHoy(habit);
     try {
       await _notif.scheduleHabitNotification(
-          habit: habit, fallosConsecutivos: fallos);
+        habit: habit,
+        fallosConsecutivos: fallos,
+      );
     } catch (_) {}
     notifyListeners();
   }
@@ -239,8 +291,9 @@ class AppProvider extends ChangeNotifier {
     for (var i = 0; i < _habits.length; i++) {
       _habits[i] = _habits[i].copyWith(orden: i);
     }
-    await _db.saveHabitOrder(_habits);
+    // Notificar antes de escribir para que la lista no "rebote" al soltar.
     notifyListeners();
+    await _db.saveHabitOrder(_habits);
   }
 
   Future<void> deleteHabit(int id) async {
@@ -251,25 +304,28 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Crea una tarea en [fecha] (por defecto, el día que se está viendo).
   Future<void> addTask(
     String nombre, {
     TimeOfDay? horaObjetivo,
     bool persistente = true,
+    DateTime? fecha,
   }) async {
     final t = Task(
       nombre: nombre,
-      fecha: _selectedDate,
+      fecha: _midnight(fecha ?? _selectedDate),
       horaObjetivo: horaObjetivo,
       persistente: persistente,
+      orden: await _db.nextOrden('tasks'),
     );
     final id = await _db.insertTask(t);
-    final saved = t.copyWith(id: id);
-    _tasks.add(saved);
     if (horaObjetivo != null) {
       try {
-        await _notif.scheduleTaskNotification(saved);
+        await _notif.scheduleTaskNotification(t.copyWith(id: id));
       } catch (_) {}
     }
+    // La base decide si la tarea es visible en el día actual.
+    _tasks = await _db.getTasksForDate(_selectedDate);
     notifyListeners();
   }
 
@@ -277,6 +333,7 @@ class AppProvider extends ChangeNotifier {
   /// ese día como fecha de completado (una persistente deja de arrastrarse a los
   /// días siguientes); desmarcar la vuelve a dejar pendiente.
   Future<void> toggleTask(Task task) async {
+    if (isFuture) return;
     final updated = task.completadaEn(_selectedDate)
         ? task.copyWith(completada: false, clearFechaCompletada: true)
         : task.copyWith(completada: true, fechaCompletada: _selectedDate);
@@ -336,8 +393,8 @@ class AppProvider extends ChangeNotifier {
     for (var i = 0; i < _tasks.length; i++) {
       _tasks[i] = _tasks[i].copyWith(orden: i);
     }
-    await _db.saveTaskOrder(_tasks);
     notifyListeners();
+    await _db.saveTaskOrder(_tasks);
   }
 
   Future<void> deleteTask(int id) async {
@@ -349,15 +406,20 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> saveDailyNote(String texto, int? nivelEnergia) async {
-    final note = DailyNote(
-      id: _dailyNote?.id,
-      fecha: _selectedDate,
-      texto: texto,
-      nivelEnergia: nivelEnergia,
-    );
-    await _db.upsertNote(note);
-    _dailyNote = note;
+  /// Guarda la nota de [fecha]. Sin texto ni energía, la nota se borra.
+  Future<void> saveDailyNote(
+    DateTime fecha,
+    String texto,
+    int? nivelEnergia,
+  ) async {
+    if (texto.isEmpty && nivelEnergia == null) {
+      await _db.deleteNote(fecha);
+    } else {
+      await _db.upsertNote(
+        DailyNote(fecha: fecha, texto: texto, nivelEnergia: nivelEnergia),
+      );
+    }
+    _dailyNote = await _db.getNoteForDate(_selectedDate);
     notifyListeners();
   }
 
@@ -379,7 +441,9 @@ class AppProvider extends ChangeNotifier {
   Future<void> completeOnboarding(TimeOfDay horaDespertar) async {
     await _db.seedHabits(horaDespertar);
     await _db.setPref(
-        'hora_despertar', '${horaDespertar.hour}:${horaDespertar.minute}');
+      'hora_despertar',
+      '${horaDespertar.hour}:${horaDespertar.minute}',
+    );
     await _loadHabits();
 
     try {
