@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -15,6 +16,8 @@ const _demoData = bool.fromEnvironment('DEMO_DATA');
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es', null);
+  // shortcut: solo vertical; en horizontal el encabezado fijo deja una tarjeta visible. Soportarlo cuando el encabezado scrollee.
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   runApp(const BtacoraApp());
 }
 

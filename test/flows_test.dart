@@ -88,7 +88,7 @@ void main() {
 
     await t.tap(find.byTooltip('Nuevo hábito'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Días específicos'));
+    await t.tap(find.text('Algunos días'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextFormField), 'Leer');
     await t.ensureVisible(find.text('Crear hábito'));

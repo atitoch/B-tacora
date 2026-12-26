@@ -40,8 +40,9 @@ class Habit {
       'hora_h': horaObjetivo?.hour,
       'hora_m': horaObjetivo?.minute,
       'activo': activo ? 1 : 0,
-      'fecha_creacion':
-          fechaCreacion != null ? du.dateKey(fechaCreacion!) : null,
+      'fecha_creacion': fechaCreacion != null
+          ? du.dateKey(fechaCreacion!)
+          : null,
       'orden': orden,
     };
   }

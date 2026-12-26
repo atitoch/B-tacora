@@ -44,9 +44,11 @@ class Task {
     final origen = DateTime(fecha.year, fecha.month, fecha.day);
     final d = DateTime(dia.year, dia.month, dia.day);
     // Diferencia en días calendario (UTC evita desfases de DST).
-    final diff = DateTime.utc(d.year, d.month, d.day)
-        .difference(DateTime.utc(origen.year, origen.month, origen.day))
-        .inDays;
+    final diff = DateTime.utc(
+      d.year,
+      d.month,
+      d.day,
+    ).difference(DateTime.utc(origen.year, origen.month, origen.day)).inDays;
     return diff > 0 ? diff : 0;
   }
 
@@ -61,8 +63,9 @@ class Task {
       'hora_h': horaObjetivo?.hour,
       'hora_m': horaObjetivo?.minute,
       'persistente': persistente ? 1 : 0,
-      'fecha_completada':
-          fechaCompletada != null ? du.dateKey(fechaCompletada!) : null,
+      'fecha_completada': fechaCompletada != null
+          ? du.dateKey(fechaCompletada!)
+          : null,
     };
   }
 

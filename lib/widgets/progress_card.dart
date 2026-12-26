@@ -5,18 +5,27 @@ class ProgressCard extends StatelessWidget {
   final int hechos;
   final int total;
   final bool futuro;
+  final bool pasado;
 
   const ProgressCard({
     super.key,
     required this.hechos,
     required this.total,
     required this.futuro,
+    this.pasado = false,
   });
 
   String get _mensaje {
     if (futuro) return 'Así se ve ese día. Prepáralo hoy.';
+    if (total == 0) return 'No hay hábitos para este día.';
     if (hechos == total) return 'Día completo. La constancia se construye así.';
+    if (pasado) {
+      return hechos == 0
+          ? 'Ese día no se marcó ninguno.'
+          : 'Así quedó ese día.';
+    }
     if (hechos == 0) return 'Empieza por el más pequeño.';
+    if (hechos * 4 >= total * 3) return 'Casi. Te falta poco.';
     return 'Ya empezaste. Un paso más.';
   }
 
