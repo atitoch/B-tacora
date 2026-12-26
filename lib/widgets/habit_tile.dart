@@ -94,14 +94,6 @@ class HabitTile extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             StreakBadge(racha: racha),
-            ReorderableDragStartListener(
-              index: index,
-              child: Icon(
-                Icons.drag_handle,
-                size: 20,
-                color: theme.colorScheme.outline,
-              ),
-            ),
             PopupMenuButton<String>(
               icon: Icon(
                 Icons.more_vert,
@@ -132,6 +124,14 @@ class HabitTile extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            ReorderableDragStartListener(
+              index: index,
+              child: Icon(
+                Icons.drag_handle,
+                size: 20,
+                color: theme.colorScheme.outline,
+              ),
             ),
           ],
         ),

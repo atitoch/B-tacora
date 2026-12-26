@@ -101,7 +101,7 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
             // Nombre
             TextFormField(
               controller: _nombreCtrl,
-              autofocus: true,
+              autofocus: widget.habit == null,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
                 labelText: 'Nombre del hábito',
@@ -124,7 +124,7 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
                 ),
                 ButtonSegment(
                   value: FrecuenciaTipo.diasEspecificos,
-                  label: Text('Días específicos'),
+                  label: Text('Algunos días'),
                   icon: Icon(Icons.date_range),
                 ),
               ],

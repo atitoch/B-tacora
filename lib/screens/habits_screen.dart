@@ -39,6 +39,7 @@ class HabitsScreen extends StatelessWidget {
         hechos: hechos,
         total: habitos.length,
         futuro: provider.isFuture,
+        pasado: provider.selectedDate.isBefore(provider.today),
       ),
       itemCount: habitos.length,
       itemBuilder: (ctx, i) =>

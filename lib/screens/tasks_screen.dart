@@ -205,33 +205,29 @@ class _AddTaskBarState extends State<_AddTaskBar> {
               ),
             ],
           ),
-          // Una sola fila deslizable: con texto grande un Wrap se comía la lista.
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              spacing: 8,
-              children: [
-                ActionChip(
-                  avatar: const Icon(Icons.event, size: 16),
-                  label: Text(_label(fecha, provider.today)),
-                  tooltip: 'Fecha de la tarea',
-                  onPressed: _pickDate,
-                ),
-                InputChip(
-                  avatar: const Icon(Icons.notifications_outlined, size: 16),
-                  label: Text(_hora?.format(context) ?? 'Recordatorio'),
-                  onPressed: _pickTime,
-                  onDeleted: _hora == null
-                      ? null
-                      : () => setState(() => _hora = null),
-                ),
-                FilterChip(
-                  label: const Text('Hasta completarla'),
-                  selected: _persistente,
-                  onSelected: (v) => setState(() => _persistente = v),
-                ),
-              ],
-            ),
+          Wrap(
+            spacing: 8,
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.event, size: 16),
+                label: Text(_label(fecha, provider.today)),
+                tooltip: 'Fecha de la tarea',
+                onPressed: _pickDate,
+              ),
+              InputChip(
+                avatar: const Icon(Icons.notifications_outlined, size: 16),
+                label: Text(_hora?.format(context) ?? 'Recordatorio'),
+                onPressed: _pickTime,
+                onDeleted: _hora == null
+                    ? null
+                    : () => setState(() => _hora = null),
+              ),
+              FilterChip(
+                label: const Text('Hasta completarla'),
+                selected: _persistente,
+                onSelected: (v) => setState(() => _persistente = v),
+              ),
+            ],
           ),
         ],
       ),
