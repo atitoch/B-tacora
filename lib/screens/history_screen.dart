@@ -22,8 +22,13 @@ class HistoryScreen extends StatelessWidget {
       itemCount: habits.length,
       itemBuilder: (ctx, i) => _HabitHistoryCard(
         habit: habits[i],
-        isToday: du.isSameDay(provider.selectedDate, DateTime.now()),
-        selectedDate: provider.selectedDate,
+        isToday:
+            provider.isFuture ||
+            du.isSameDay(provider.selectedDate, provider.today),
+        // El historial nunca se extiende al futuro.
+        selectedDate: provider.isFuture
+            ? provider.today
+            : provider.selectedDate,
       ),
     );
   }
@@ -43,17 +48,11 @@ class _HabitHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AppProvider>();
-    final historial = provider.historialDetalle14(habit);
+    final historial = provider.historialDetalle14(habit, selectedDate);
     final theme = Theme.of(context);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-            color: theme.colorScheme.outline.withValues(alpha: 0.15)),
-      ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -61,14 +60,15 @@ class _HabitHistoryCard extends StatelessWidget {
           children: [
             Text(
               habit.nombre,
-              style: theme.textTheme.titleSmall
-                  ?.copyWith(fontWeight: FontWeight.w600),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const SizedBox(height: 12),
             Row(
               children: List.generate(14, (i) {
                 final dia = historial[i];
-                final fecha = selectedDate.subtract(Duration(days: 13 - i));
+                final fecha = du.addDays(selectedDate, i - 13);
                 return Expanded(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 1.5),
@@ -87,20 +87,24 @@ class _HabitHistoryCard extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                    DateFormat('d MMM', 'es')
-                        .format(selectedDate.subtract(const Duration(days: 13))),
-                    style: TextStyle(
-                        fontSize: 10,
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.4))),
+                  DateFormat(
+                    'd MMM',
+                    'es',
+                  ).format(du.addDays(selectedDate, -13)),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
                 Text(
-                    isToday
-                        ? 'Hoy'
-                        : DateFormat('d MMM', 'es').format(selectedDate),
-                    style: TextStyle(
-                        fontSize: 10,
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.4))),
+                  isToday
+                      ? 'Hoy'
+                      : DateFormat('d MMM', 'es').format(selectedDate),
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
           ],
@@ -160,9 +164,7 @@ class _DayDot extends StatelessWidget {
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.2),
           borderRadius: BorderRadius.circular(4),
-          border: daysAgo == 0
-              ? Border.all(color: color, width: 1.5)
-              : null,
+          border: daysAgo == 0 ? Border.all(color: color, width: 1.5) : null,
         ),
         child: Center(
           child: Icon(

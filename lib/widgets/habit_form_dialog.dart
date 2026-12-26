@@ -17,6 +17,7 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
   FrecuenciaTipo _tipo = FrecuenciaTipo.diario;
   final Set<int> _dias = {};
   TimeOfDay? _hora;
+  bool _faltanDias = false;
 
   static const _diasLabel = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
@@ -51,9 +52,8 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_tipo == FrecuenciaTipo.diasEspecificos && _dias.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Selecciona al menos un día')),
-      );
+      // En línea: un SnackBar quedaría oculto detrás de la hoja.
+      setState(() => _faltanDias = true);
       return;
     }
 
@@ -67,6 +67,7 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
       horaObjetivo: _hora,
       activo: widget.habit?.activo ?? true,
       fechaCreacion: widget.habit?.fechaCreacion,
+      orden: widget.habit?.orden ?? 0,
     );
     Navigator.of(context).pop(result);
   }
@@ -76,7 +77,7 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
     final theme = Theme.of(context);
     final esEdicion = widget.habit != null;
 
-    return Padding(
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         24,
         24,
@@ -91,8 +92,9 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
           children: [
             Text(
               esEdicion ? 'Editar hábito' : 'Nuevo hábito',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
             ),
             const SizedBox(height: 20),
 
@@ -127,11 +129,8 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
                 ),
               ],
               selected: {_tipo},
-              onSelectionChanged: (s) =>
-                  setState(() => _tipo = s.first),
-              style: const ButtonStyle(
-                visualDensity: VisualDensity.compact,
-              ),
+              onSelectionChanged: (s) => setState(() => _tipo = s.first),
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
             ),
 
             // Selector de días (solo cuando diasEspecificos)
@@ -146,6 +145,7 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
                     label: Text(_diasLabel[i]),
                     selected: sel,
                     onSelected: (v) => setState(() {
+                      _faltanDias = false;
                       if (v) {
                         _dias.add(dia);
                       } else {
@@ -155,12 +155,20 @@ class _HabitFormDialogState extends State<HabitFormDialog> {
                   );
                 }),
               ),
+              if (_faltanDias)
+                Text(
+                  'Selecciona al menos un día',
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
             ],
 
             const SizedBox(height: 20),
 
             // Hora objetivo (opcional)
-            Text('Hora objetivo (opcional)', style: theme.textTheme.labelMedium),
+            Text(
+              'Hora objetivo (opcional)',
+              style: theme.textTheme.labelMedium,
+            ),
             const SizedBox(height: 8),
             Row(
               children: [

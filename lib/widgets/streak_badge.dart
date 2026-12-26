@@ -9,11 +9,8 @@ class StreakBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (racha == 0) return const SizedBox.shrink();
 
-    final color = racha >= 7
-        ? Colors.orange
-        : racha >= 3
-            ? Colors.amber
-            : Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final color = racha >= 3 ? scheme.tertiary : scheme.primary;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -24,9 +21,10 @@ class StreakBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            racha >= 3 ? '🔥' : '✦',
-            style: const TextStyle(fontSize: 12),
+          Icon(
+            racha >= 3 ? Icons.local_fire_department : Icons.eco,
+            size: 14,
+            color: color,
           ),
           const SizedBox(width: 3),
           Text(

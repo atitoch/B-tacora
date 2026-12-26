@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
+import '../widgets/backup_actions.dart';
 import 'home_screen.dart';
+import 'legal_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -22,20 +24,24 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (picked != null) setState(() => _horaDespertar = picked);
   }
 
+  void _goHome() => Navigator.of(
+    context,
+  ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
+
+  Future<void> _restaurar() async {
+    if (await importBackup(context) && mounted) _goHome();
+  }
+
   Future<void> _continuar() async {
     setState(() => _loading = true);
     try {
       await context.read<AppProvider>().completeOnboarding(_horaDespertar);
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (_) => const HomeScreen()),
-        );
-      }
+      if (mounted) _goHome();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error al iniciar: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error al iniciar: $e')));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -48,12 +54,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(height: 48),
+              const SizedBox(height: 24),
               Text(
                 'B-tácora',
                 style: theme.textTheme.headlineLarge?.copyWith(
@@ -63,16 +69,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Tu accountability partner. Sin juicios.\nSolo el patrón.',
+                'Caer es parte. Volver es el hábito.\nSin juicios, solo tu patrón.',
                 style: theme.textTheme.bodyLarge?.copyWith(
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 56),
+              const SizedBox(height: 32),
               Text(
                 '¿A qué hora quieres estar de pie?',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w600),
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 12),
               InkWell(
@@ -80,10 +87,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 borderRadius: BorderRadius.circular(12),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: 20, vertical: 16),
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
                   decoration: BoxDecoration(
                     border: Border.all(
-                        color: theme.colorScheme.outline.withValues(alpha: 0.4)),
+                      color: theme.colorScheme.outline.withValues(alpha: 0.4),
+                    ),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -92,8 +102,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       const SizedBox(width: 12),
                       Text(
                         _horaDespertar.format(context),
-                        style: theme.textTheme.titleLarge
-                            ?.copyWith(fontWeight: FontWeight.w600),
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const Spacer(),
                       Icon(
@@ -117,8 +128,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     Text(
                       'Hábitos que se cargarán:',
                       style: theme.textTheme.labelMedium?.copyWith(
-                        color:
-                            theme.colorScheme.onSurface.withValues(alpha: 0.6),
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.6,
+                        ),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -129,20 +141,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       'Ejercicio — Lun, Mié, Sáb, 7:00 AM',
                       '3 comidas completas — diario',
                       'Avanzar proyecto personal — diario',
-                    ].map((t) => Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.circle, size: 6),
-                              const SizedBox(width: 10),
-                              Expanded(child: Text(t)),
-                            ],
-                          ),
-                        )),
+                    ].map(
+                      (t) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.circle, size: 6),
+                            const SizedBox(width: 10),
+                            Expanded(child: Text(t)),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Spacer(),
+              const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -157,8 +171,44 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       : const Text(
                           'Comenzar',
                           style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w600),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton(
+                  onPressed: _loading ? null : _restaurar,
+                  child: const Text('Ya tengo un respaldo'),
+                ),
+              ),
+              const Center(
+                child: Text(
+                  'Al continuar aceptas:',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+              Center(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () => LegalScreen.open(
+                        context,
+                        const LegalScreen.terminos(),
+                      ),
+                      child: const Text('Términos'),
+                    ),
+                    TextButton(
+                      onPressed: () => LegalScreen.open(
+                        context,
+                        const LegalScreen.privacidad(),
+                      ),
+                      child: const Text('Política de privacidad'),
+                    ),
+                  ],
                 ),
               ),
             ],

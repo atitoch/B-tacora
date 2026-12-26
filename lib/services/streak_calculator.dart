@@ -12,27 +12,30 @@ class StreakCalculator {
   static const int maxDaysBack = 365;
 
   static int rachaActual(
-      Habit habit, List<HabitLog> logs, DateTime referenceDate) {
+    Habit habit,
+    List<HabitLog> logs,
+    DateTime referenceDate,
+  ) {
     final logMap = {for (final l in logs) du.dateKey(l.fecha): l};
     int racha = 0;
     var dia = referenceDate;
 
     for (int i = 0; i < maxDaysBack; i++) {
       if (!habit.tocaHoy(dia)) {
-        dia = dia.subtract(const Duration(days: 1));
+        dia = du.addDays(dia, -1);
         continue;
       }
       final log = logMap[du.dateKey(dia)];
       if (log == null || !log.completado) {
         // La fecha de referencia todavía puede completarse — no rompe la racha.
         if (du.isSameDay(dia, referenceDate)) {
-          dia = dia.subtract(const Duration(days: 1));
+          dia = du.addDays(dia, -1);
           continue;
         }
         break;
       }
       racha++;
-      dia = dia.subtract(const Duration(days: 1));
+      dia = du.addDays(dia, -1);
     }
 
     return racha;
@@ -40,37 +43,43 @@ class StreakCalculator {
 
   /// Fallos consecutivos contados hasta el día anterior a [referenceDate].
   static int rachaFallos(
-      Habit habit, List<HabitLog> logs, DateTime referenceDate) {
+    Habit habit,
+    List<HabitLog> logs,
+    DateTime referenceDate,
+  ) {
     final logMap = {for (final l in logs) du.dateKey(l.fecha): l};
     int fallos = 0;
-    var dia = referenceDate.subtract(const Duration(days: 1));
+    var dia = du.addDays(referenceDate, -1);
 
     for (int i = 0; i < maxDaysBack; i++) {
       if (!habit.tocaHoy(dia)) {
-        dia = dia.subtract(const Duration(days: 1));
+        dia = du.addDays(dia, -1);
         continue;
       }
       // No contar días anteriores a la creación del hábito.
-      if (habit.fechaCreacion != null &&
-          dia.isBefore(habit.fechaCreacion!)) {
+      if (habit.fechaCreacion != null && dia.isBefore(habit.fechaCreacion!)) {
         break;
       }
       final log = logMap[du.dateKey(dia)];
       if (log != null && log.completado) break;
       fallos++;
       if (fallos >= 14) break;
-      dia = dia.subtract(const Duration(days: 1));
+      dia = du.addDays(dia, -1);
     }
 
     return fallos;
   }
 
   static List<bool?> historial(
-      Habit habit, List<HabitLog> logs, int dias, DateTime referenceDate) {
+    Habit habit,
+    List<HabitLog> logs,
+    int dias,
+    DateTime referenceDate,
+  ) {
     final logMap = {for (final l in logs) du.dateKey(l.fecha): l};
     final result = <bool?>[];
     for (int i = dias - 1; i >= 0; i--) {
-      final dia = referenceDate.subtract(Duration(days: i));
+      final dia = du.addDays(referenceDate, -i);
       // Días anteriores a la creación: no aplicable.
       if (habit.fechaCreacion != null && dia.isBefore(habit.fechaCreacion!)) {
         result.add(null);
@@ -80,9 +89,11 @@ class StreakCalculator {
         result.add(null);
       } else {
         final log = logMap[du.dateKey(dia)];
-        result.add(du.isSameDay(dia, referenceDate)
-            ? log?.completado
-            : (log?.completado ?? false));
+        result.add(
+          du.isSameDay(dia, referenceDate)
+              ? log?.completado
+              : (log?.completado ?? false),
+        );
       }
     }
     return result;
@@ -91,11 +102,15 @@ class StreakCalculator {
   /// Igual que [historial] pero incluye la hora objetivo registrada (snapshot)
   /// de cada día, para mostrar en el historial sin alterarla al editar el hábito.
   static List<DiaHistorial> historialDetalle(
-      Habit habit, List<HabitLog> logs, int dias, DateTime referenceDate) {
+    Habit habit,
+    List<HabitLog> logs,
+    int dias,
+    DateTime referenceDate,
+  ) {
     final logMap = {for (final l in logs) du.dateKey(l.fecha): l};
     final result = <DiaHistorial>[];
     for (int i = dias - 1; i >= 0; i--) {
-      final dia = referenceDate.subtract(Duration(days: i));
+      final dia = du.addDays(referenceDate, -i);
       if (habit.fechaCreacion != null && dia.isBefore(habit.fechaCreacion!)) {
         result.add((estado: null, hora: null));
         continue;

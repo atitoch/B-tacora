@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/app_provider.dart';
 import '../widgets/habit_tile.dart';
+import '../widgets/progress_card.dart';
 
 class HabitsScreen extends StatelessWidget {
   const HabitsScreen({super.key});
@@ -12,24 +13,36 @@ class HabitsScreen extends StatelessWidget {
     final habitos = provider.habitsDeLaFecha;
 
     if (habitos.isEmpty) {
-      return const Center(
-        child: Text(
-          'Sin hábitos para hoy.',
-          style: TextStyle(color: Colors.grey),
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+            'No hay hábitos para este día.\nCon el botón + creas uno nuevo.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       );
     }
 
+    final hechos = habitos
+        .where((h) => provider.logDeHoy(h.id!)?.completado ?? false)
+        .length;
+
     return ReorderableListView.builder(
-      padding: const EdgeInsets.only(top: 8, bottom: 88),
+      padding: const EdgeInsets.only(bottom: 88),
       buildDefaultDragHandles: false,
       onReorderItem: context.read<AppProvider>().reorderHabits,
-      itemCount: habitos.length,
-      itemBuilder: (ctx, i) => HabitTile(
-        key: ValueKey(habitos[i].id),
-        habit: habitos[i],
-        index: i,
+      header: ProgressCard(
+        hechos: hechos,
+        total: habitos.length,
+        futuro: provider.isFuture,
       ),
+      itemCount: habitos.length,
+      itemBuilder: (ctx, i) =>
+          HabitTile(key: ValueKey(habitos[i].id), habit: habitos[i], index: i),
     );
   }
 }

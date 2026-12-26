@@ -37,145 +37,28 @@ class TaskTile extends StatelessWidget {
 
   Future<void> _showEditDialog(BuildContext context) async {
     final provider = context.read<AppProvider>();
-    final ctrl = TextEditingController(text: task.nombre);
-    Prioridad selectedPrioridad = task.prioridad;
-    TimeOfDay? selectedHora = task.horaObjetivo;
-    bool selectedPersistente = task.persistente;
-
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<_TaskEdit>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModal) => AlertDialog(
-          title: const Text('Editar tarea'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: ctrl,
-                  autofocus: true,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Nombre',
-                  ),
-                  onSubmitted: (_) => Navigator.of(ctx).pop(true),
-                ),
-                const SizedBox(height: 16),
-                Text('Prioridad',
-                    style: Theme.of(ctx).textTheme.labelMedium),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  children: Prioridad.values.map((p) {
-                    final color = _priorityColor(p);
-                    final selected = selectedPrioridad == p;
-                    return ChoiceChip(
-                      label: Text(_priorityLabel(p)),
-                      selected: selected,
-                      avatar: color != null
-                          ? CircleAvatar(
-                              backgroundColor: color,
-                              radius: 6,
-                            )
-                          : null,
-                      onSelected: (_) =>
-                          setModal(() => selectedPrioridad = p),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 16),
-                Text('Hora (opcional)',
-                    style: Theme.of(ctx).textTheme.labelMedium),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.access_time, size: 18),
-                      label: Text(selectedHora != null
-                          ? selectedHora!.format(ctx)
-                          : 'Sin hora'),
-                      onPressed: () async {
-                        final picked = await showTimePicker(
-                          context: ctx,
-                          initialTime: selectedHora ?? TimeOfDay.now(),
-                        );
-                        if (picked != null) {
-                          setModal(() => selectedHora = picked);
-                        }
-                      },
-                    ),
-                    if (selectedHora != null) ...[
-                      const SizedBox(width: 8),
-                      IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        tooltip: 'Quitar hora',
-                        onPressed: () => setModal(() => selectedHora = null),
-                      ),
-                    ],
-                  ],
-                ),
-                if (selectedHora != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Text(
-                      'Recibirás un recordatorio a esta hora.',
-                      style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(ctx)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.6),
-                          ),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Mantener hasta completarla'),
-                  subtitle: const Text(
-                      'Aparece cada día siguiente mientras siga pendiente'),
-                  value: selectedPersistente,
-                  onChanged: (v) => setModal(() => selectedPersistente = v),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Guardar'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _TaskEditDialog(task: task),
     );
+    if (result == null) return;
 
-    final nombre = ctrl.text.trim();
-    ctrl.dispose();
-
-    if (confirmed == true && context.mounted) {
-      final nombreCambiado = nombre.isNotEmpty && nombre != task.nombre;
-      final prioridadCambiada = selectedPrioridad != task.prioridad;
-      final horaCambiada = selectedHora != task.horaObjetivo;
-      final persistenteCambiado = selectedPersistente != task.persistente;
-      if (nombreCambiado ||
-          prioridadCambiada ||
-          horaCambiada ||
-          persistenteCambiado) {
-        await provider.editTask(
-          task,
-          nombre: nombreCambiado ? nombre : null,
-          prioridad: prioridadCambiada ? selectedPrioridad : null,
-          hora: selectedHora,
-          clearHora: selectedHora == null,
-          persistente: persistenteCambiado ? selectedPersistente : null,
-        );
-      }
+    final nombreCambiado =
+        result.nombre.isNotEmpty && result.nombre != task.nombre;
+    final prioridadCambiada = result.prioridad != task.prioridad;
+    final persistenteCambiado = result.persistente != task.persistente;
+    if (nombreCambiado ||
+        prioridadCambiada ||
+        result.hora != task.horaObjetivo ||
+        persistenteCambiado) {
+      await provider.editTask(
+        task,
+        nombre: nombreCambiado ? result.nombre : null,
+        prioridad: prioridadCambiada ? result.prioridad : null,
+        hora: result.hora,
+        clearHora: result.hora == null,
+        persistente: persistenteCambiado ? result.persistente : null,
+      );
     }
   }
 
@@ -215,31 +98,25 @@ class TaskTile extends StatelessWidget {
     // Estado visto desde el día seleccionado (una persistente completada más
     // tarde seguía pendiente ese día).
     final completada = task.completadaEn(dia);
-    final diasArrastrada = task.diasArrastrada(dia);
-    final mutedColor = theme.colorScheme.onSurface.withValues(alpha: 0.5);
+    final provider0 = context.read<AppProvider>();
+    final futuro = dia.isAfter(provider0.today);
+    // En un día futuro, lo arrastrado se cuenta hasta hoy.
+    final diasArrastrada = task.diasArrastrada(futuro ? provider0.today : dia);
+    final mutedColor = theme.colorScheme.onSurfaceVariant;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: completada
-              ? theme.colorScheme.primary.withValues(alpha: 0.2)
-              : theme.colorScheme.outline.withValues(alpha: 0.15),
-        ),
-      ),
       color: completada
-          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.2)
+          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4)
           : null,
+      clipBehavior: Clip.antiAlias,
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
+        contentPadding: const EdgeInsets.only(left: 8, right: 12),
+        onTap: futuro ? null : () => provider.toggleTask(task),
         leading: Checkbox(
           value: completada,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          onChanged: (_) => provider.toggleTask(task),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          onChanged: futuro ? null : (_) => provider.toggleTask(task),
         ),
         title: Row(
           children: [
@@ -261,11 +138,8 @@ class TaskTile extends StatelessWidget {
                 task.nombre,
                 style: TextStyle(
                   fontWeight: FontWeight.w400,
-                  decoration:
-                      completada ? TextDecoration.lineThrough : null,
-                  color: completada
-                      ? theme.colorScheme.onSurface.withValues(alpha: 0.45)
-                      : null,
+                  decoration: completada ? TextDecoration.lineThrough : null,
+                  color: completada ? theme.colorScheme.onSurfaceVariant : null,
                 ),
               ),
             ),
@@ -320,7 +194,7 @@ class TaskTile extends StatelessWidget {
               icon: Icon(
                 Icons.more_vert,
                 size: 18,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
+                color: theme.colorScheme.onSurfaceVariant,
               ),
               onSelected: (v) {
                 if (v == 'edit') _showEditDialog(context);
@@ -352,12 +226,133 @@ class TaskTile extends StatelessWidget {
               child: Icon(
                 Icons.drag_handle,
                 size: 20,
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.3),
+                color: theme.colorScheme.outline,
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+typedef _TaskEdit = ({
+  String nombre,
+  Prioridad prioridad,
+  TimeOfDay? hora,
+  bool persistente,
+});
+
+/// El diálogo es dueño de su controlador: se libera cuando termina la animación
+/// de cierre, no al devolver el resultado.
+class _TaskEditDialog extends StatefulWidget {
+  final Task task;
+
+  const _TaskEditDialog({required this.task});
+
+  @override
+  State<_TaskEditDialog> createState() => _TaskEditDialogState();
+}
+
+class _TaskEditDialogState extends State<_TaskEditDialog> {
+  late final _ctrl = TextEditingController(text: widget.task.nombre);
+  late Prioridad _prioridad = widget.task.prioridad;
+  late TimeOfDay? _hora = widget.task.horaObjetivo;
+  late bool _persistente = widget.task.persistente;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _guardar() => Navigator.of(context).pop<_TaskEdit>((
+    nombre: _ctrl.text.trim(),
+    prioridad: _prioridad,
+    hora: _hora,
+    persistente: _persistente,
+  ));
+
+  Future<void> _pickTime() async {
+    FocusScope.of(context).unfocus();
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _hora ?? TimeOfDay.now(),
+    );
+    if (picked != null && mounted) setState(() => _hora = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Editar tarea'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _ctrl,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Nombre'),
+              onSubmitted: (_) => _guardar(),
+            ),
+            const SizedBox(height: 16),
+            Text('Prioridad', style: theme.textTheme.labelMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              children: Prioridad.values.map((p) {
+                final color = _priorityColor(p);
+                return ChoiceChip(
+                  label: Text(_priorityLabel(p)),
+                  selected: _prioridad == p,
+                  avatar: color != null
+                      ? CircleAvatar(backgroundColor: color, radius: 6)
+                      : null,
+                  onSelected: (_) => setState(() => _prioridad = p),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            Text('Hora (opcional)', style: theme.textTheme.labelMedium),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.access_time, size: 18),
+                  label: Text(_hora?.format(context) ?? 'Sin hora'),
+                  onPressed: _pickTime,
+                ),
+                if (_hora != null)
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    tooltip: 'Quitar hora',
+                    onPressed: () => setState(() => _hora = null),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Mantener hasta completarla'),
+              subtitle: const Text(
+                'Aparece cada día siguiente mientras siga pendiente',
+              ),
+              value: _persistente,
+              onChanged: (v) => setState(() => _persistente = v),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _guardar, child: const Text('Guardar')),
+      ],
     );
   }
 }
