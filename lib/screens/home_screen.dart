@@ -117,6 +117,17 @@ class _HomeScreenState extends State<HomeScreen> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  FutureBuilder<bool>(
+                    future: provider.notificacionesActivas(),
+                    builder: (_, snap) => snap.data == false
+                        ? _AvisoNotificaciones(
+                            onActivar: () async {
+                              await provider.reintentarNotificaciones();
+                              if (ctx.mounted) setModal(() {});
+                            },
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     'Anticipación: ¿cuántos minutos antes de la hora del '
@@ -291,6 +302,48 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => _tab = i);
         },
         destinations: _tabs,
+      ),
+    );
+  }
+}
+
+/// Las notificaciones están bloqueadas en el sistema: sin esto los avisos
+/// parecen funcionar (se programan) pero nunca se ven.
+class _AvisoNotificaciones extends StatelessWidget {
+  final VoidCallback onActivar;
+  const _AvisoNotificaciones({required this.onActivar});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Las notificaciones están desactivadas, así que no recibirás avisos.',
+            style: TextStyle(color: scheme.onTertiaryContainer),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Si no aparece el permiso al tocar Activar: Ajustes del teléfono → '
+            'Apps → B-tácora → Notificaciones.',
+            style: TextStyle(fontSize: 12, color: scheme.onTertiaryContainer),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: onActivar,
+              child: const Text('Activar'),
+            ),
+          ),
+        ],
       ),
     );
   }

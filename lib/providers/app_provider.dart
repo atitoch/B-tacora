@@ -159,6 +159,20 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> notificacionesActivas() => _notif.activas();
+
+  /// Reintenta el permiso y, si se concede, reprograma todo desde cero.
+  Future<bool> reintentarNotificaciones() async {
+    await _notif.pedirPermiso();
+    final ok = await _notif.activas();
+    if (ok) {
+      await _notif.cancelAll();
+      await _rescheduleHabitNotifications();
+      await _rescheduleTaskNotifications();
+    }
+    return ok;
+  }
+
   /// Refresca la fecha de referencia cuando la app vuelve a foreground.
   /// Evita que la app muestre "ayer" si estuvo abierta de noche.
   ///

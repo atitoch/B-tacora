@@ -59,13 +59,44 @@ class NotificationService {
     } catch (_) {}
 
     // Android 13+ requiere solicitud explícita en runtime (POST_NOTIFICATIONS).
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestNotificationsPermission();
+    await pedirPermiso();
 
     _initialized = true;
+  }
+
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >();
+
+  /// Exacta si Android lo permite; si no (alarmas exactas revocadas), inexacta:
+  /// el aviso llega con algo de retraso en vez de no llegar ni dar error.
+  Future<AndroidScheduleMode> _modo() async {
+    try {
+      if (await _android?.canScheduleExactNotifications() ?? true) {
+        return AndroidScheduleMode.exactAllowWhileIdle;
+      }
+    } catch (_) {}
+    return AndroidScheduleMode.inexactAllowWhileIdle;
+  }
+
+  /// Si el sistema deja mostrar notificaciones de esta app.
+  Future<bool> activas() async {
+    try {
+      return await _android?.areNotificationsEnabled() ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Vuelve a pedir el permiso. Si el usuario lo negó dos veces, Android ya no
+  /// muestra el diálogo y hay que activarlo en Ajustes.
+  Future<bool> pedirPermiso() async {
+    try {
+      return await _android?.requestNotificationsPermission() ?? true;
+    } catch (_) {
+      return false;
+    }
   }
 
   // ─── Hábitos ───────────────────────────────────────────────────────────────
@@ -148,6 +179,7 @@ class NotificationService {
   }) async {
     final now = tz.TZDateTime.now(tz.local);
     final scheduled = _nextWeekday(now, diaSemana, hora);
+    final modo = await _modo();
 
     await _plugin.zonedSchedule(
       id,
@@ -164,7 +196,7 @@ class NotificationService {
         ),
         iOS: DarwinNotificationDetails(),
       ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: modo,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
       matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
@@ -258,6 +290,7 @@ class NotificationService {
       return;
     }
 
+    final modo = await _modo();
     await _plugin.zonedSchedule(
       _taskNotifId(task.id!),
       'B-tácora · Tarea',
@@ -273,7 +306,7 @@ class NotificationService {
         ),
         iOS: DarwinNotificationDetails(),
       ),
-      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      androidScheduleMode: modo,
       uiLocalNotificationDateInterpretation:
           UILocalNotificationDateInterpretation.absoluteTime,
       // Persistente → se repite diario (se cancela al completarla);
