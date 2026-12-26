@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'demo/demo_backup.dart';
 import 'providers/app_provider.dart';
+import 'services/backup_parser.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/home_screen.dart';
 import 'theme/app_theme.dart';
+
+// Con --dart-define=DEMO_DATA=true el primer arranque carga datos de muestra.
+const _demoData = bool.fromEnvironment('DEMO_DATA');
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +34,11 @@ class BtacoraApp extends StatelessWidget {
         locale: const Locale('es'),
         supportedLocales: const [Locale('es')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        // Texto del sistema hasta 1.3x: más allá, el encabezado fijo deja la lista sin espacio.
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: child!,
+        ),
         home: const _AppRoot(),
       ),
     );
@@ -78,6 +88,12 @@ class _AppRootState extends State<_AppRoot> with WidgetsBindingObserver {
     bool firstRun = false;
     try {
       firstRun = await provider.isFirstRun();
+      if (firstRun && _demoData) {
+        await provider.importBackup(
+          parseBackup(demoBackupJson(provider.today)),
+        );
+        firstRun = false;
+      }
     } catch (_) {}
     if (mounted) {
       setState(() {
