@@ -52,20 +52,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Hoy / Ayer / Mañana, o el día de la semana.
-  static String _titulo(DateTime d, DateTime hoy) {
-    final dias = DateTime(
-      d.year,
-      d.month,
-      d.day,
-    ).difference(DateTime(hoy.year, hoy.month, hoy.day)).inDays;
-    if (dias == 0) return 'Hoy';
-    if (dias == -1) return 'Ayer';
-    if (dias == 1) return 'Mañana';
-    final s = DateFormat('EEEE', 'es').format(d);
-    return s[0].toUpperCase() + s.substring(1);
-  }
-
   Future<void> _showAddHabitDialog(BuildContext context) async {
     final provider = context.read<AppProvider>();
     final result = await showModalBottomSheet<dynamic>(
@@ -219,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _titulo(selected, provider.today),
+                du.tituloDelDia(selected, provider.today),
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 22,

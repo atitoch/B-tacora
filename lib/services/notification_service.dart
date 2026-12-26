@@ -178,7 +178,7 @@ class NotificationService {
     required TimeOfDay hora,
   }) async {
     final now = tz.TZDateTime.now(tz.local);
-    final scheduled = _nextWeekday(now, diaSemana, hora);
+    final scheduled = nextWeekday(now, diaSemana, hora);
     final modo = await _modo();
 
     await _plugin.zonedSchedule(
@@ -208,7 +208,8 @@ class NotificationService {
   /// un día/hora distinto al objetivo (ej. 00:10 con 15 min de anticipación cae
   /// el día anterior a las 23:55); matchDateTimeComponents usa ese instante para
   /// la recurrencia semanal, por lo que la anticipación se mantiene cada semana.
-  tz.TZDateTime _nextWeekday(
+  @visibleForTesting
+  tz.TZDateTime nextWeekday(
     tz.TZDateTime from,
     int targetWeekday,
     TimeOfDay hora,

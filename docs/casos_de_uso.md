@@ -22,6 +22,9 @@ Todo ocurre en su dispositivo, sin cuenta.
 
 ## Límites conocidos
 
+- Solo orientación vertical: en horizontal el encabezado fijo deja una tarjeta
+  visible. Quitar el bloqueo cuando el encabezado scrollee con la lista.
+- Notificaciones: ver `docs/notificaciones.md` (batería, permisos, zona horaria).
 - Un hábito ya cumplido hoy puede sonar igualmente ese día.
 - El recordatorio de una tarea persistente futura suena una vez; pasa a ser
   diario cuando la app se abre a partir de su fecha.
@@ -33,4 +36,6 @@ Todo ocurre en su dispositivo, sin cuenta.
 - Completar `responsable` y `contacto` en `lib/legal/legal_texts.dart`, revisarlo
   con asesoría legal y alojar los textos en una URL pública.
 - Configurar la firma de release de Android (hoy usa la clave de depuración).
+- Release usa R8: no quitar `proguard-rules.pro` ni `keep.xml` (ver
+  `docs/notificaciones.md`).
 - Revisar `USE_EXACT_ALARM`: Google Play lo limita a apps de alarma o calendario.
